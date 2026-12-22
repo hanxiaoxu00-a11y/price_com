@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pricecom"
+version = "1.0.0"
+description = "长期追踪中转站主流模型价、API 充值卡与账号会员价格的本地工具"
+requires-python = ">=3.10"
+dependencies = [
+  "requests>=2.31",
+  "PyYAML>=6.0",
+]
+
+[project.scripts]
+pricecom = "pricecom.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["pricecom*"]
+
+[tool.setuptools.package-data]
+pricecom = ["templates/*.html"]

@@ -1,0 +1,405 @@
+# price_com 归一规则：模型主榜、账号/会员品类与关键词规则
+# 规则全部可按实际页面文案调整，不需要改代码。
+
+api_focus:
+  # “主流厂商”白名单；不在名单里的模型仍会入库，只是默认不进入主榜。
+  vendors:
+    - OpenAI
+    - Anthropic
+    - Google
+    - DeepSeek
+    - xAI
+    - Alibaba
+    - Moonshot
+    - Zhipu AI
+    - ByteDance
+  vendor_labels:
+    OpenAI: OpenAI
+    Anthropic: Anthropic
+    Google: Google
+    DeepSeek: DeepSeek
+    xAI: xAI
+    Alibaba: 阿里 Qwen
+    Moonshot: 月之暗面 Kimi
+    Zhipu AI: 智谱 GLM
+    ByteDance: 字节跳动豆包
+    MiniMax: MiniMax
+    Meta: Meta
+    "Black Forest Labs": Black Forest Labs
+  # 进入按量价格主榜的模型类型（对应公开注册表的 type 字段）。
+  types:
+    - text
+  # 这些属于同一模型的日期快照、预览版或实验分支，仍会收录但不算“主流在售版本”。
+  exclude_id_patterns:
+    - '(?:-\d{4}-\d{2}-\d{2}|-\d{6})$'
+    - '(?:-preview|-exp|-experimental|-vision-exp|-beta|-alpha)$'
+  # 按 token 计费的文本模型字段；null 表示站点未公开，不以 0 代替。
+  token_price_fields:
+    - input_per_1m
+    - output_per_1m
+    - cache_read_per_1m
+    - cache_write_per_1m
+
+accounts:
+  # 账号所属厂商/品牌；按顺序取第一个匹配项。只匹配分类+标题。
+  families:
+    - key: openai
+      label: ChatGPT / Codex
+      pattern: 'chat\s*gpt|openai|codex|gpt[\s\-]?(?:plus|pro|team|go|4|5|6)|gpt(?:成品|代充)|鸡皮踢|鸡皮提'
+    - key: anthropic
+      label: Claude
+      pattern: 'claude|anthropic'
+    - key: google
+      label: Gemini
+      pattern: 'gemini|genimi|谷歌\s*gemini|反重力|antigravity|google\s*ai|谷歌\s*ai'
+    - key: xai
+      label: Grok
+      pattern: 'grok|gork|xai|gro\.\s*(?:premium|plus|super|ultra)'
+    - key: muse
+      label: Muse AI
+      pattern: 'muse'
+    - key: kling
+      label: 可灵 Kling
+      pattern: 'kling|可灵'
+    - key: heygen
+      label: HeyGen
+      pattern: 'heygen'
+    - key: capcut
+      label: CapCut
+      pattern: 'capcut|剪映'
+    - key: canva
+      label: Canva
+      pattern: 'canva'
+    - key: notion
+      label: Notion
+      pattern: 'notion'
+    - key: microsoft
+      label: Microsoft
+      pattern: 'microsoft|office\s*365|office365'
+    - key: cursor
+      label: Cursor
+      pattern: '(?<![A-Za-z])cursor(?![A-Za-z])'
+    - key: perplexity
+      label: Perplexity
+      pattern: 'perplexity'
+    - key: suno
+      label: Suno
+      pattern: '(?<![A-Za-z])suno(?![A-Za-z])'
+    - key: midjourney
+      label: Midjourney
+      pattern: 'midjourney'
+    - key: adobe
+      label: Adobe
+      pattern: 'adobe|firefly'
+    - key: meta
+      label: Meta
+      pattern: 'meta\s*ai|llama'
+    - key: other
+      label: 其他/未识别
+      pattern: '.*'
+  # 仅用于分类兜底（标题没有品牌时）：分类里可能是简称/混合词。
+  category_family_hints:
+    - key: openai
+      pattern: 'gpt|chatgpt|openai|codex|鸡皮踢|鸡皮提|plus\s*(?:质保|成品|独享|未接|系列)'
+    - key: google
+      pattern: 'gemini|genimi|google\s*ai|反重力|antigravity'
+    - key: anthropic
+      pattern: 'claude|anthropic'
+    - key: xai
+      pattern: 'grok|gork|xai'
+    - key: muse
+      pattern: 'muse'
+    - key: kling
+      pattern: 'kling|可灵'
+    - key: heygen
+      pattern: 'heygen'
+    - key: capcut
+      pattern: 'capcut|剪映'
+    - key: canva
+      pattern: 'canva'
+    - key: notion
+      pattern: 'notion'
+    - key: microsoft
+      pattern: 'microsoft|office\s*365|office365'
+  # 套餐；按顺序取第一个匹配项。未命中则为 unknown。
+  plans:
+    - key: business
+      label: Business
+      pattern: '(?<![A-Za-z])business(?![A-Za-z])|商业版?'
+    - key: team
+      label: Team
+      pattern: '(?<![A-Za-z])(?:team|工作区)(?![A-Za-z])|团队版?'
+    - key: enterprise
+      label: Enterprise
+      pattern: '(?<![A-Za-z])(?:enterprise)(?![A-Za-z])|企业版?'
+    - key: ultra_5x
+      label: Ultra 5X
+      pattern: '(?<![A-Za-z])ul(?:tra|rta)\s*5\s*x(?![A-Za-z])'
+    - key: ultra_20x
+      label: Ultra 20X
+      pattern: '(?<![A-Za-z])ul(?:tra|rta)\s*20\s*x(?![A-Za-z])'
+    - key: ultra
+      label: Ultra
+      pattern: '(?<![A-Za-z])ul(?:tra|rta)(?![A-Za-z])'
+    - key: super
+      label: Super
+      pattern: '(?<![A-Za-z])super(?![A-Za-z])'
+    - key: premium
+      label: Premium
+      pattern: '(?<![A-Za-z])premium(?![A-Za-z])'
+    - key: max
+      label: Max
+      pattern: '(?<![A-Za-z])max(?:\s*\d+x(?:\s*/\s*\d+x)?)?(?![A-Za-z])|(?<![A-Za-z])20x(?![A-Za-z])'
+    - key: pro
+      label: Pro
+      pattern: '(?<![A-Za-z])pro(?![A-Za-z])'
+    - key: plus
+      label: Plus
+      pattern: '(?<![A-Za-z])plus(?![A-Za-z])'
+    - key: go
+      label: Go
+      pattern: '(?<![A-Za-z])go(?![A-Za-z])'
+    - key: standard
+      label: Standard
+      pattern: '(?<![A-Za-z])standard(?![A-Za-z])|标准版?'
+    - key: free
+      label: 普号/免费
+      pattern: '普号|免费号|免费账号|免费版|(?<![A-Za-z])free(?![A-Za-z])'
+  # 商品形态；按顺序取第一个匹配项。coarse（粗分）用于保守的同类比较。
+  forms:
+    - key: finished
+      label: 成品账号
+      pattern: '成品号|成品账号|直登号|普号|账号(?:出售)?$'
+    - key: cdk
+      label: 兑换码/卡密
+      pattern: '兑换码|卡密|激活码|兑换卡|礼品卡'
+    - key: topup
+      label: 代充/直充
+      pattern: '直充|直冲|代充|充值|订阅到|订阅至|代开|自助兑换|兑换月卡|cdk\s*自动充值|ios\s*渠道'
+    - key: other
+      label: 其他/未识别
+      pattern: '.*'
+  # 先判到账形态（核心业务口径），再细分为 finished / topup / cdk：
+  # - 明确“成品号/成品账号/成品”等成品交付信号 → finished（即使标题写“官方直充成品账号”）
+  # - 没有成品信号时，出现代充/充值/兑换/到号等 → self_topup（topup 或 cdk）
+  # - 无充值信号但标题是“账号/会员账号” → 成品账号
+  # - 仍无法判断 → other（delivery_mode=unknown），不强行放进任一类图表
+  hard_finished_pattern: '成品号|成品账号|成品|直登号|普号|成品账户'
+  self_topup_pattern: '充值|直充|直冲|代充|代订阅|代开(?:通)?|自助兑换|兑换月卡|兑换卡|兑换码|卡密|激活码|激活链接|卡充|到号|充你的号|充自己号|本人账号.{0,6}直充|ios\s*渠道|cdk\s*自动充值'
+  card_pattern: '兑换码|兑换卡|礼品卡|激活码|激活链接|卡密\s*自助|自助.{0,6}卡密'
+  account_only_pattern: '账号|会员账号|个人账号'
+  hint_finished_tags: ['成品号', '成品账号']
+  hint_self_topup_tags: ['卡充', '自动充值', '直充', '代充', '官方直充']
+  # 名称命中以下规则视为到店服务（KYC、补差价、Telegram 等），不参与账号价格横比。
+  service_patterns:
+    - 'kyc\s*认证'
+    - 'kyc\s*(?:非)?门户认证'
+    - '非门户认证|门户认证'
+    - '补差价'
+    - 'telegram|电报'
+    - '2fa'
+    - '代注册|代过|人工服务|辅助认证'
+    - '三合一|二合一|多合一'
+    - '教程|素材|测试勿下单|测试商品|人工发货测试'
+    - '半价系列|资格号|GFree|iCloud\s*格式|测试品|已失效邮箱|代过|反代教程|专属邮箱普号'
+  # 标题里出现“接码”也可能是成品号附带的“已接码”福利；只有在标题缺少会员/交付信号时才判为接码服务。
+  soft_service_patterns:
+    - '接码|实卡接码|扫码认证|激活站|学生认证|学生权益|权益帮领|门户验证|验证服务|协助|邀请|验证码|代过验证|跳验证'
+  account_signal_pattern: '成品号|成品账号|成品|直充|直冲|代充|充值|订阅|兑换|月卡|年卡|季卡|周卡|plus|pro|max|ultra|premium|team|enterprise|会员|(?<![A-Za-z])go(?![A-Za-z])'
+  # 分类或标题命中以下规则视为店铺自己的 API 充值卡/额度。
+  credit_patterns:
+    - 'api\s*充值卡|api\s*充值|接口充值|兑换额度|额度充值'
+  # 仅作标签的细微差别（如教育版），会进入同类比较的桶名。
+  variant_patterns:
+    - key: edu
+      label: 教育版
+      pattern: '教育版?|k12|学生版|edu(?![A-Za-z])'
+  # 从充值卡名称里提取面值（元）。
+  face_value_pattern: '(\d+(?:\.\d+)?)\s*元'
+  # 从标题提取时长（折算为月）。按顺序取第一个命中项。
+  duration_patterns:
+    - key: years
+      pattern: '(\d+(?:\.\d+)?|[一二两三四五六七八九十]+)\s*年'
+      multiplier: 12
+    - key: half_year
+      pattern: '半年'
+      multiplier: 6
+    - key: year_word
+      pattern: '年\s*(?:plus|pro|max)|年卡|年度|年费|年会员'
+      multiplier: 12
+    - key: months
+      pattern: '(\d+(?:\.\d+)?|[一二两三四五六七八九十]+)\s*个?月'
+      multiplier: 1
+    - key: season
+      pattern: '季卡|季度'
+      multiplier: 3
+    - key: month_word
+      pattern: '月卡|月付|包月|月度'
+      multiplier: 1
+    - key: weeks
+      pattern: '(\d+(?:\.\d+)?|[一二两三四五六七八九十]+)\s*周'
+      multiplier: 0.230137
+    - key: week_word
+      pattern: '周卡'
+      multiplier: 0.230137
+
+manual:
+  # 人工导入文件相对于项目根目录的路径模板；用于暂时无法公开采集的站点。
+  file_template: "manual/{site_id}.json"
+
+# 从商品标题提取的关键词（品牌可同时看分类+标题，其余只看标题）。
+# key 会被看板用来做组合筛选；label 是展示名；group 用于同组单选逻辑。
+keywords:
+  - group: brand
+    key: openai
+    label: ChatGPT / Codex
+    pattern: 'chat\s*gpt|openai|codex|(?<![A-Za-z])gpt(?![A-Za-z])|鸡皮踢|鸡皮提'
+  - group: brand
+    key: claude
+    label: Claude
+    pattern: 'claude|anthropic'
+  - group: brand
+    key: gemini
+    label: Gemini
+    pattern: 'gemini|genimi|google\s*ai|反重力|antigravity'
+  - group: brand
+    key: grok
+    label: Grok
+    pattern: 'grok|gork|xai|gro\.\s*(?:premium|plus|super|ultra)'
+  - group: brand
+    key: muse
+    label: Muse AI
+    pattern: 'muse'
+  - group: brand
+    key: kling
+    label: 可灵 Kling
+    pattern: 'kling|可灵'
+  - group: brand
+    key: heygen
+    label: HeyGen
+    pattern: 'heygen'
+  - group: brand
+    key: capcut
+    label: CapCut
+    pattern: 'capcut|剪映'
+  - group: brand
+    key: canva
+    label: Canva
+    pattern: 'canva'
+  - group: brand
+    key: notion
+    label: Notion
+    pattern: 'notion'
+  - group: brand
+    key: microsoft
+    label: Microsoft
+    pattern: 'microsoft|office\s*365|office365'
+  - group: brand
+    key: cursor
+    label: Cursor
+    pattern: '(?<![A-Za-z])cursor(?![A-Za-z])'
+  - group: brand
+    key: perplexity
+    label: Perplexity
+    pattern: 'perplexity'
+  - group: brand
+    key: suno
+    label: Suno
+    pattern: '(?<![A-Za-z])suno(?![A-Za-z])'
+  - group: brand
+    key: midjourney
+    label: Midjourney
+    pattern: 'midjourney'
+  - group: brand
+    key: adobe
+    label: Adobe
+    pattern: 'adobe|firefly'
+  - group: form
+    key: finished
+    label: 成品号 / 成品账号
+    pattern: '成品号|成品账号'
+  - group: form
+    key: recharge
+    label: 充值 / 代充 / 兑换
+    pattern: '充值|直充|直冲|代充|代开|自助兑换|兑换卡|兑换码|卡密'
+  - group: form
+    key: topup
+    label: 直充 / 代充
+    pattern: '直充|直冲|代充|充值|订阅到|订阅至|代开|自助兑换|兑换月卡|cdk\s*自动充值|ios\s*渠道'
+  - group: form
+    key: cdk
+    label: 兑换卡 / 卡密
+    pattern: '兑换卡|兑换码|卡密|激活码|礼品卡'
+  - group: form
+    key: credit
+    label: 美刀 / 点数 / 额度充值
+    pattern: '美刀|美元|点数|额度'
+  - group: feature
+    key: codex
+    label: Codex
+    pattern: 'codex'
+  - group: trait
+    key: exclusive
+    label: 独享
+    pattern: '独享'
+  - group: trait
+    key: warranty
+    label: 质保
+    pattern: '质保'
+  - group: trait
+    key: edu
+    label: 教育版 / K12
+    pattern: '教育版|k12|学生版'
+  - group: trait
+    key: sms
+    label: 含接码
+    pattern: '接码'
+  - group: trait
+    key: official
+    label: 官方
+    pattern: '官方'
+  - group: trait
+    key: no_kyc
+    label: 免 K / 过 K
+    pattern: '免K|免\s*kyc|过K'
+  - group: trait
+    key: student
+    label: 学生认证
+    pattern: '学生认证'
+
+# 首页比价快捷组合；第一项是默认打开的视图。
+# brand/mode/duration/plan 为结构化筛选；duration 可用 "all"、"unknown" 或月数字符串。
+compare_presets:
+  - id: openai_finished_1m
+    label: "ChatGPT/Codex · 成品号 · 一个月"
+    brand: openai
+    mode: finished
+    duration: "1"
+  - id: openai_self_topup
+    label: "ChatGPT/Codex · 充值到自有账号"
+    brand: openai
+    mode: self_topup
+    duration: all
+  - id: openai_finished
+    label: "ChatGPT/Codex · 成品账号"
+    brand: openai
+    mode: finished
+    duration: all
+  - id: claude_pro_self_monthly
+    label: "Claude Pro · 自充月卡"
+    brand: anthropic
+    mode: self_topup
+    duration: "1"
+    plan: pro
+  - id: openai_go_self_monthly
+    label: "ChatGPT GO · 自充月卡"
+    brand: openai
+    mode: self_topup
+    duration: "1"
+    plan: go
+  - id: kling_finished_monthly
+    label: "可灵 Kling · 成品号 · 一个月"
+    brand: kling
+    mode: finished
+    duration: "1"
+    plan: standard

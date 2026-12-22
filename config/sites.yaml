@@ -1,0 +1,143 @@
+# price_com 站点与采集配置
+# 新增同平台站点只需在 sites 下追加一项；凭证、Cookie 请勿写入本文件。
+version: 1
+
+settings:
+  timezone: Asia/Shanghai
+  # 美元按此手动汇率折算人民币，仅用于对比展示，不是实时汇率。
+  usd_cny_rate: 7.2
+  request_timeout_seconds: 25
+  retries: 2
+  retry_backoff_seconds: 1.5
+  # 每个站点之间的礼貌间隔，避免高频请求。
+  site_delay_seconds: 0.8
+  # 不使用系统环境变量里的代理；需要代理时在具体站点或这里显式填写 proxy。
+  trust_env: false
+  proxy: null
+  user_agent: "pricecom/1.0 (public price comparison; polite crawler)"
+  # 一个站点本次返回数量低于上次的 50%，且上次至少 5 条时，标记为“存疑”，不触发出下架。
+  suspect_drop_ratio: 0.5
+  suspect_min_previous: 5
+  # 原始响应文件保留最近 N 次成功/失败运行（每次每个站点一个文件），0 表示不清理。
+  raw_keep_runs: 120
+
+sites:
+  - id: laozhang
+    name: LaoZhang API
+    homepage: https://www.laozhang.ai/
+    adapter: laozhang
+    enabled: true
+    description: 统一多模型 API 网关；公开的模型注册表提供每百万 tokens 的美元标价与可用分组倍率。
+    options:
+      registry_url: https://docs.laozhang.ai/model-registry.json
+      catalog_page: https://docs.laozhang.ai/en/models
+      request:
+        # 该站点的公开注册表可直连；如你的网络需要代理，可填写 proxy: "http://127.0.0.1:7890"
+        timeout_seconds: 40
+
+  - id: stariver
+    name: Stariver API
+    homepage: https://stariver.top/
+    adapter: stariver
+    enabled: true
+    description: AI API 网关；模型广场公开接口提供各分组人民币有效价（官方美元目录价 × 倍率 × 站内汇率 6.8）与官方参考价。
+    options:
+      api_url: https://stariver.top/api/v1/model-plaza
+      page_url: https://stariver.top/model-plaza
+      request:
+        timeout_seconds: 40
+      site_note: "公开模型广场接口（推荐分组）：目前 39 个模型，其中按量文本模型 34 个、图像/按次计费 5 个；实际扣费以你账号所属分组为准。"
+
+  - id: riseming
+    name: riseming.me · 小铭AI铺
+    homepage: https://riseming.me/
+    adapter: wzyp
+    enabled: true
+    description: AI 会员直充与账号商城；公开首页被 Cloudflare 人机验证拦截，通过其商品链接对应的链动小铺公开店铺接口采集同店商品。
+    options:
+      api_base: https://wzyp.cn
+      shop_token: WKGX1NT7
+      goods_type: card
+      category_id: 0
+      page_size: 100
+      shop_url: https://wzyp.cn/shop/WKGX1NT7
+      request:
+        timeout_seconds: 40
+      site_note: "数据来自 riseming.me 商品链接所指向的链动小铺公开店铺接口（小铭的Ai铺，token WKGX1NT7）。riseming 首页显示全部商品 98；链动小铺公开接口当前返回 94 个 card 商品。"
+
+  - id: 16688
+    name: 16688 · 倪风AI源头网
+    homepage: https://www.16688.com.cn/shop/FENGZI
+    adapter: yi16688
+    enabled: true
+    description: 16688 平台上的「倪风AI源头网」店铺（别名 FENGZI）；公开店铺 API 返回 ChatGPT/Claude/Gemini/Muse 成品号、代充与邮箱等商品。
+    options:
+      api_base: https://www.16688.com.cn
+      shop_no: FENGZI
+      page_size: 100
+      request:
+        timeout_seconds: 40
+      category_map:
+        C233135: "GPT成品"
+        C122677: "GPT代充"
+        C576328: "MUSE"
+        C269614: "Google"
+        C549655: "邮箱"
+        C539051: "Claude 成品"
+        C867462: "其他"
+      site_note: "商品价格与库存来自 16688 公开店铺 API；店铺公告称价格随市场动态调整。"
+
+  - id: xiaocaoai
+    name: xiaocaoai.vip · xiaocao
+    homepage: https://xiaocaoai.vip/
+    adapter: xiaocao
+    enabled: true
+    description: AI 会员/账号商店（xiaocao）；公开商品接口返回 Claude、Gemini、ChatGPT/Codex、Grok、Muse 等 27 款服务。
+    options:
+      api_url: https://xiaocaoai.vip/api/v1/public/products
+      site_url: https://xiaocaoai.vip
+      page_size: 50
+      request:
+        timeout_seconds: 40
+        retries: 2
+      site_note: "公开接口当前 27 个商品；KYC、学生认证、接码、邀请等归为服务，不进入账号价格柱状图。"
+
+  - id: banxian
+    name: 王半仙的神秘商店
+    homepage: https://banxian.xyz/
+    adapter: haocunai
+    enabled: true
+    description: haocunai 卡密商城，售卖 ChatGPT、Claude、Gemini、Grok 等账号/会员代充，以及店铺自己的 API 充值卡。
+    options:
+      api_url: https://banxian.xyz/user/api/index/commodity
+      site_note: "页面声明不向中国大陆用户开放并封锁大陆 IP；商品以卡密/账号为主，售后规则因商品而异。"
+
+  - id: chongjiai
+    name: 冲击大王 AI 小铺
+    homepage: https://shop.chongjiai.top/
+    adapter: haocunai
+    enabled: true
+    description: haocunai 卡密商城，售卖 AI 会员与账号服务，支持自助下单、自动发货。
+    options:
+      api_url: https://shop.chongjiai.top/user/api/index/commodity
+      site_note: "页面自述为香港公司运营；具体商品与售后以页面为准。"
+
+  - id: ai1hc
+    name: AI 一号仓
+    homepage: https://ai1hc.com/
+    adapter: haocunai
+    enabled: true
+    description: haocunai 卡密商城，售卖 AI 会员与账号服务，支持自助下单、自动发货。
+    options:
+      api_url: https://ai1hc.com/user/api/index/commodity
+      site_note: "采集时若遇到上游超时（5xx），本次运行记为失败并保留上次有效数据。"
+
+  - id: zhanghao66
+    name: zhanghao66 账号店铺
+    homepage: https://zhanghao66.com/
+    adapter: haocunai
+    enabled: true
+    description: haocunai 卡密商城，售卖 AI 账号/会员等虚拟商品。
+    options:
+      api_url: https://zhanghao66.com/user/api/index/commodity
+      site_note: "店铺自述为账号批发；具体商品、库存与售后以页面为准。"
