@@ -21,6 +21,8 @@ class SiteConfig:
     enabled: bool = True
     description: str = ""
     options: dict[str, Any] = field(default_factory=dict)
+    pages: tuple[str, ...] = ()
+    paused: tuple[str, ...] = ()
 
 
 @dataclass
@@ -134,4 +136,10 @@ def load_config(root: str | Path | None = None) -> AppConfig:
     except (TypeError, ValueError) as exc:
         raise ConfigError("settings.usd_cny_rate 必须是数字") from exc
 
+    listing = root / "config" / "urls.txt"
+    if settings.get("require_urls") and not listing.is_file():
+        raise ConfigError("缺少 config/urls.txt，请恢复网址清单")
+    if listing.exists():
+        from .urls import resolve_sites
+        sites = resolve_sites(listing, sites)
     return AppConfig(root=root, settings=settings, sites=sites, catalog=catalog)

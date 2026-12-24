@@ -1,8 +1,9 @@
 # price_com 站点与采集配置
-# 新增同平台站点只需在 sites 下追加一项；凭证、Cookie 请勿写入本文件。
+# 日常增删与暂停请编辑 urls.txt。此处维护采集模板，请勿写入凭据。
 version: 1
 
 settings:
+  require_urls: true  # 日常维护请编辑同目录 urls.txt
   timezone: Asia/Shanghai
   # 美元按此手动汇率折算人民币，仅用于对比展示，不是实时汇率。
   usd_cny_rate: 7.2

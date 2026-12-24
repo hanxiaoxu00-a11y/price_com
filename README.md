@@ -1,5 +1,14 @@
 # price_com · 中转站主流模型与 AI 会员长期价格观察
 
+## 日常维护入口
+
+1. 在 [config/urls.txt](config/urls.txt) 粘贴公开网址，每行一个。兼容 New API 的站点可直接填首页，例如 `https://banxianapi.xyz/`，无需再添加 `/pricing`。
+2. 双击 [run_collect.bat](run_collect.bat)，或在项目根目录的 PowerShell 中运行 `python -X utf8 -m pricecom collect --open`，采集全部启用站点并打开看板。
+3. 想保存后自动更新，双击 [run_watch.bat](run_watch.bat) 并保持窗口开启。看板已打开时刷新页面查看新结果。
+4. 在看板「站点总览」查看各页启停状态与失败原因。未适配时可用 [manual/prices.csv](manual/prices.csv) 补价，详见 [维护说明](manual/README.md)。
+
+**暂停**时在网址前加 `#`，去掉即可恢复。**永久删除**时移除整行，运行前台全量采集，核对清单并输入 `DELETE`。整站历史删除后无法撤销。
+
 一个本地运行的 Python 小工具：定期读取公开页面，把不同中转站的价目整理成统一口径，存进 SQLite 历史库，识别**涨价、降价、上新、下架、重新上架、改名**，并生成一个可直接打开或托管的离线交互看板。看板默认进入**分级比价**：一级按品牌 / 形态 / 时长筛选，二级套餐 / 属性随品牌联动；**成品账号与充值到自有账号分成两个互斥视图**，搜索与筛选全部在柱状图上方。
 
 - 采集的是公开信息，不注册、不登录、不购买、不提交任何凭据，也不绕过人机验证或登录限制。
@@ -57,14 +66,20 @@
 cd D:\code\mycode\github\price_com
 python -m pip install -r requirements.txt
 
-# 采集全部启用站点，检测变更并生成看板
-python -m pricecom collect
+# 日常运行只需下面这一行，采集全部启用站点、检测变更并打开看板
+python -X utf8 -m pricecom collect --open
 
 # 不采集，只从已有历史库重建看板，并在默认浏览器打开
 python -m pricecom build --open
 ```
 
 生成后直接用浏览器打开 [`dist/index.html`](dist/index.html)。也可以运行 `python -m pricecom collect` 后查看终端打印的站点结果。
+
+## 按模型系列比价
+
+在模型看板先选厂商，再展开「模型系列」。输入 `opus55`、`v41` 或 `gpt62` 可模糊搜索，点选系列后只看该系列。右侧数字是当前站点及主流筛选下的报价条数。用方向键和回车选择，按 Esc 收起。
+
+日期、线路和思考模式后缀归入同一系列。DeepSeek 的 Flash（未注明版本）、V4 Flash 和 V4.1 Flash 分开显示。GPT 的 Luna、Sol、Astra、Terra 按版本归组，仅用于筛选，不代表能力相同。柱状图显示站点，明细和矩阵保留原始模型名称。
 
 ## 日常命令
 
@@ -92,17 +107,26 @@ python -m pricecom changes [--since 7d] [--type price_down] [--limit 50]
 
 ## 长期自动运行
 
+### 保存后自动采集
+
+`python -m pricecom listen` 与 `run_watch.bat` 等效。启动时全量采集，之后每秒检查文件，内容稳定一秒后再处理。网址变更只采集有变化的启用站点，CSV 变更重新采集全部启用站。按 Ctrl+C 停止。监听和定时采集不会批准历史删除。若其他采集正在进行，监听会等待锁释放。
+
+可选登录自启，默认关闭。按 Win+R 打开 `shell:startup`，在该目录创建指向项目中 `run_watch_hidden.vbs` 的快捷方式。下次登录后静默监听，输出写入 `data/listener.log`。删除快捷方式并注销即可停用。需要 Windows Script Host 和可从命令行运行的 Python。前台和后台监听只需开启一个。
+
+## 定期刷新全部价格
+
 ### 方式 A：Windows 任务计划程序（推荐）
 
-项目根目录提供了 [`run_collect.bat`](run_collect.bat)，它会切到项目目录执行一次采集，并把输出追加到 `data/logs/collect.log`。在“任务计划程序”里创建基本任务 → 每天固定时间 → 启动程序：
+项目根目录提供了 [`run_collect.bat`](run_collect.bat)，给它传入参数 `--scheduled` 可静默采集，并把输出追加到 `data/logs/collect.log`。在“任务计划程序”里创建基本任务 → 每天固定时间 → 启动程序：
 
 - 程序或脚本：`D:\code\mycode\github\price_com\run_collect.bat`
+- 添加参数 `--scheduled`。已有计划也请补上此参数以避免打开浏览器。
 - 起始于：`D:\code\mycode\github\price_com`
 
 也可以在命令行创建（按需改时间）：
 
 ```powershell
-schtasks /Create /TN "pricecom 每日价格采集" /SC DAILY /ST 09:00 /TR "D:\code\mycode\github\price_com\run_collect.bat"
+schtasks /Create /TN "pricecom 每日价格采集" /SC DAILY /ST 09:00 /TR "D:\code\mycode\github\price_com\run_collect.bat --scheduled"
 ```
 
 定时粒度不需要很细：账号小店改价通常按天变化，`watch --interval 6h` 或每天一次足以形成可读走势。每个周期的原始响应都归档到 `data/raw/`，默认保留最近 120 次运行，可在 `config/sites.yaml` 的 `raw_keep_runs` 调整。
@@ -178,7 +202,9 @@ python -m pricecom watch --interval 6h
 
 ## 配置与扩展
 
-### 站点：`config/sites.yaml`
+### 采集模板 `config/sites.yaml`
+
+日常增删请使用 [urls.txt](config/urls.txt)。有清单时以清单决定启停，模板负责保留原 ID、专用采集器和参数。新增模板后需在清单中列出对应网址。为已登记的未知站点开发适配器时，沿用待适配清单中的 ID，避免历史分裂。
 
 ```yaml
 settings:
@@ -199,7 +225,8 @@ settings:
 - **同一个卡密系统的另一个分站**：在 `sites:` 下加一项 `adapter: haocunai`、`options.api_url: https://域名/user/api/index/commodity` 即可，无需写代码。
 - **已内置的新适配器**（配置里的 `adapter` 名称）：`stariver`（模型广场 API）；`xiaocao`（xiaocaoai.vip 公开商品接口）；`yi16688`（16688 平台店铺，`shop_no: FENGZI`）；`wzyp`（链动小铺公开店铺接口，当前用于 riseming.me 对应的 `shop_token: WKGX1NT7`）。新增同一系统的分店时复制配置并改域名/token/店铺别名即可。
 - **新平台**：在 `pricecom/collectors/` 新建适配器（函数签名 `collect(site, ctx) -> CollectResult`），在 `pricecom/collectors/__init__.py` 的 `COLLECTORS` 里登记名字。适配器返回的每条记录至少包含 `external_id`、`name`、`kind`，按类型带 `pricing` 或 `price`/`currency`；可直接复用 `ctx.normalizer.build_listing_offer(...)` 归一账号/充值卡。
-- **有些站点只在登录后才显示价格**：本工具不保存 Cookie/Token，也不模拟登录。可以用 `adapter: probe`（公开页面 JSON-LD 有明示价格时才自动解析），或在 `manual/{site_id}.json` 人工维护已核实的快照后重新 `collect`。格式见 [`manual/README.md`](manual/README.md)。
+- **New API 站点**可直接填首页或 `/pricing`。通用采集器在页面无 JSON-LD 报价时尝试同站 `/api/pricing` 和 `/api/status`。按站点显示币种和最低公开分组倍率展示，阶梯价取第一档，不含加速附加费。按次报价归入其他 API，不参加文本主榜。
+- **有些站点只在登录后才显示价格**。本工具不保存 Cookie/Token，也不模拟登录。可在 `manual/{site_id}.json` 人工维护已核实的快照后重新 `collect`。格式见 [`manual/README.md`](manual/README.md)。
 
 ### 规则：`config/catalog.yaml`
 
@@ -249,7 +276,7 @@ SQLite 表：
 python -m unittest discover -s tests -v
 ```
 
-当前 42 项测试覆盖：四类新适配器（Stariver、xiaocao、16688、链动小铺）的解析/币种/分类；模型/账号规则与中文数字时长；时长上下文与“不是成品号”否定句；套餐最早位置判定；品牌标题优先与分类兜底；**到账形态分离（成品号 vs 直充/卡密自充）、可灵与全部新增品牌、分类/标签辅助识别**；关键词提取与示例词预期命中；含“已接码”的成品号与服务区分；分组倍率与阶梯价；适配器解析与分页；JSON-LD/人工快照；涨跌与上新下架/重新上架/改名；失败与存疑保护；价格移除/新增边界；端到端采集（失败隔离 + 幂等 + 渲染 + 内嵌数据解析）。
+自动化测试覆盖：四类新适配器（Stariver、xiaocao、16688、链动小铺）的解析/币种/分类；模型/账号规则与中文数字时长；时长上下文与“不是成品号”否定句；套餐最早位置判定；品牌标题优先与分类兜底；**到账形态分离（成品号 vs 直充/卡密自充）、可灵与全部新增品牌、分类/标签辅助识别**；关键词提取与示例词预期命中；含“已接码”的成品号与服务区分；分组倍率与阶梯价；适配器解析与分页；JSON-LD/人工快照；涨跌与上新下架/重新上架/改名；失败与存疑保护；价格移除/新增边界；端到端采集（失败隔离 + 幂等 + 渲染 + 内嵌数据解析）。
 
 格式化与语法检查：
 

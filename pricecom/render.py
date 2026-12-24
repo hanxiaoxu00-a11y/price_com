@@ -60,10 +60,29 @@ def build_view(cfg: AppConfig, now=None) -> dict[str, Any]:
     store = Store(cfg.db_path)
     try:
         store.sync_stations(cfg.sites)
+        registry = store.conn.execute("SELECT value FROM meta WHERE key='url_pages'").fetchone()
+        tracked = json.loads(registry[0]) if registry else {}
+        listed = {page for s in cfg.sites for page in s.pages + s.paused}
+        awaiting = sorted({u for pages in tracked.values() for u in pages} - listed)
         station_rows = {row["id"]: row for row in store.get_stations()}
         offers = store.all_offers()
         observations = store.all_observations()
-        active = [o for o in offers if o["status"] == "active"]
+        enabled = {s.id: s for s in cfg.enabled_sites()}
+        from .urls import read_prices
+        prices = read_prices(cfg.root)
+        active = []
+        for offer in offers:
+            site = enabled.get(offer["station_id"])
+            if not site or offer["status"] != "active":
+                continue
+            sources = offer["current"].get("source_pages")
+            if sources and site.pages and not set(sources).intersection(site.pages):
+                continue
+            if offer["current"].get("csv_price") and not any(
+                offer["external_id"] in prices.get(page, {}) for page in site.pages
+            ):
+                continue
+            active.append(offer)
 
         obs_by_offer: dict[int, list[dict[str, Any]]] = defaultdict(list)
         for obs in observations:
@@ -189,7 +208,12 @@ def build_view(cfg: AppConfig, now=None) -> dict[str, Any]:
                 "latest_run": latest_run,
                 "runs": site_runs[:8],
                 "stale": stale,
-                "site_note": str(site.options.get("site_note") or site.options.get("note") or ""),
+                "pages": site.pages,
+                "paused": site.paused,
+                "site_note": " · ".join(filter(None, [
+                    f"启用 {len(site.pages)} 页，暂停 {len(site.paused)} 页" if site.pages or site.paused else "",
+                    site.options.get("site_note") or site.options.get("note") or "",
+                ])),
                 "source_url": (meta or {}).get("source_url") if isinstance(meta, dict) else None,
                 "source_generated_at": (
                     (meta or {}).get("source_generated_at") if isinstance(meta, dict) else None
@@ -347,6 +371,7 @@ def build_view(cfg: AppConfig, now=None) -> dict[str, Any]:
     view: dict[str, Any] = {
         "meta": {
             "app_version": __version__,
+            "awaiting_delete": awaiting,
             "generated_at": now_iso,
             "generated_local": local_text(now_iso, "%Y-%m-%d %H:%M:%S"),
             "timezone": "Asia/Shanghai (UTC+8)",

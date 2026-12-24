@@ -222,6 +222,13 @@ button { cursor: pointer; }
 .field input:focus, .field select:focus { border-color: #65a18f; box-shadow: 0 0 0 3px rgba(15, 107, 92, .1); }
 .field.search { flex: 1 1 190px; min-width: 180px; max-width: 320px; }
 .field.search input { width: 100%; }
+.series-picker { position: relative; }
+.series-picker::after { content: '▾'; position: absolute; bottom: 9px; right: 12px; pointer-events: none; }
+#api-search { padding-right: 30px; }
+#api-series { position: absolute; z-index: 20; top: calc(100% + 5px); width: 100%; max-height: min(340px, 45vh); overflow: auto; background: white; border: 1px solid #ccdcd5; border-radius: 10px; box-shadow: 0 8px 24px #163d3020; padding: 4px; font-size: 13px; color: var(--ink-2); }
+#api-series > div { display: flex; justify-content: space-between; gap: 6px; padding: 9px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+#api-series [aria-selected=true] { color: #086957; font-weight: 650; }
+#api-series .active, #api-series [role=option]:hover { background: #e7f4ef; }
 .check-line { display: inline-flex; align-items: center; gap: 6px; height: 35px; font-size: 12.5px; color: var(--ink-2); cursor: pointer; user-select: none; white-space: nowrap; }
 .check-line input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
 .seg { display: inline-flex; border: 1px solid var(--line-strong); background: #fff; padding: 2px; border-radius: 9px; height: 35px; align-items: stretch; }
@@ -679,6 +686,8 @@ button.bar-row:hover { background: #f6f9f6; }
         <h2>站点版图</h2>
         <span class="small-note">按公开数据自动归类 · 价格单位与商品形态各自独立，不混合排名</span>
       </div>
+      <div class="station-note" style="margin-bottom:14px">在 <code>config/urls.txt</code> 每行粘贴一个网址，行首加 # 暂停。人工补价请编辑 <code>manual/prices.csv</code>。待适配清单见 <code>pending/sites.md</code>。</div>
+      <div id="pending-delete" class="station-error" hidden></div>
       <div class="station-grid" id="station-grid"></div>
 
       <div class="two-col">
@@ -701,8 +710,12 @@ button.bar-row:hover { background: #f6f9f6; }
       <div class="callout accent" id="api-insight"></div>
       <div class="toolbar">
         <label class="field"><span>厂商</span><select id="api-vendor"></select></label>
+        <div class="field search series-picker">
+          <label for="api-search">模型系列</label>
+          <input id="api-search" type="search" role="combobox" aria-expanded="false" aria-controls="api-series" aria-autocomplete="list" autocomplete="off" placeholder="全部模型 · 搜索 opus55 / v41">
+          <div id="api-series" role="listbox" aria-label="模型系列" hidden></div>
+        </div>
         <label class="field"><span>站点</span><select id="api-station"></select></label>
-        <label class="field search"><span>搜索模型</span><input id="api-search" type="search" placeholder="如 claude / gpt / deepseek"></label>
         <label class="check-line"><input id="api-mainstream" type="checkbox" checked> 仅主流模型</label>
         <div class="seg-wrap"><span>显示币种</span><div class="seg" data-seg="api-currency"><button type="button" data-val="CNY" class="active">人民币 ¥</button><button type="button" data-val="USD">美元 $</button></div></div>
         <div class="seg-wrap"><span>图表指标</span><div class="seg" data-seg="api-metric"><button type="button" data-val="input" class="active">输入价</button><button type="button" data-val="output">输出价</button></div></div>
@@ -1357,6 +1370,11 @@ Stariver：有效人民币价 = 官方美元目录价 × 分组倍率 × 站内�
       return '<div class="metric ' + x.cls + '"><div class="label">' + esc(x.label) + '</div><div class="value">' + x.value + '</div><div class="sub" title="' + esc(x.sub) + '">' + esc(x.sub) + '</div></div>';
     }).join('');
 
+    var pending = DATA.meta.awaiting_delete || [];
+    if (pending.length) {
+      $('#pending-delete').hidden = false;
+      $('#pending-delete').textContent = '历史仍保留。恢复网址或双击 run_collect.bat 确认清理：' + pending.join('、');
+    }
     var stHtml = DATA.stations.map(function (st) {
       var cls = 'status-' + (st.enabled ? (st.last_status || 'never') : 'off');
       var pillCls = !st.enabled ? 'pill-off' : st.last_status === 'ok' ? 'pill-ok' : st.last_status === 'suspect' ? 'pill-suspect' : st.last_status === 'failed' ? 'pill-failed' : 'pill-never';
@@ -1367,12 +1385,15 @@ Stariver：有效人民币价 = 官方美元目录价 × 分组倍率 × 站内�
       if (c.account > 0) extra.push('账号 ' + c.account + ' 条，其中可同类 ' + c.account_comparable + ' 条');
       if (c.service > 0 || c.other > 0) extra.push('其他服务 ' + (c.service + c.other) + ' 条');
       var metaLine = st.last_success_at ? '最后成功：' + esc(st.last_success_local) + (st.latest_run ? ' · 最近一次采集 ' + esc(st.latest_run.item_count) + ' 条' : '') : '尚未成功采集';
-      var errorLine = st.last_status === 'failed' && st.last_error ? '<div class="station-error">' + esc(st.last_error) + '</div>' : '';
+      var errorLine = st.last_error ? '<div class="station-error">' + esc(st.last_error) + '</div>' : '';
       var noteLine = st.site_note ? '<div class="station-note">' + esc(st.site_note) + '</div>' : '';
       var actions = [];
       if (c.api_model > 0) actions.push('<button type="button" class="btn-soft" data-goto="api" data-station="' + esc(st.id) + '">查看模型价 →</button>');
       if (c.account > 0) actions.push('<button type="button" class="link-btn" data-goto="accounts" data-station="' + esc(st.id) + '">查看账号/会员</button>');
       if (c.api_credit > 0) actions.push('<button type="button" class="link-btn" data-goto="credits" data-station="' + esc(st.id) + '">查看充值卡</button>');
+      var pages = (st.pages || []).map(function (url) { return '启用 · ' + esc(url); })
+        .concat((st.paused || []).map(function (url) { return '暂停 · ' + esc(url); }));
+      if (pages.length) noteLine += '<details class="station-note" style="overflow-wrap:anywhere"><summary>查看网址</summary>' + pages.join('<br>') + '</details>';
       actions.push('<span class="small muted">' + esc(st.adapter) + ' 适配器</span>');
       return '<article class="station-card ' + cls + '">' +
         '<div class="station-head"><h3>' + link(st.homepage, st.name) + '</h3><span class="status-pill ' + pillCls + '">' + esc(st.status_label) + (st.stale ? ' · 较旧' : '') + '</span></div>' +
@@ -1420,21 +1441,142 @@ Stariver：有效人民币价 = 官方美元目录价 × 分组倍率 × 站内�
     if (s === 'name') return String(a.model_id || '').localeCompare(String(b.model_id || ''));
     return String(a.vendor_label || '').localeCompare(String(b.vendor_label || ''), 'zh-CN') || String(a.model_id || '').localeCompare(String(b.model_id || '')) || String(a.station_name).localeCompare(String(b.station_name), 'zh-CN');
   }
+  var vendorAliases = new Map([['智谱', 'Zhipu AI'], ['阿里巴巴', 'Alibaba'], ['月之暗面', 'Moonshot']]);
+  function seriesVendor(m) {
+    return vendorAliases.get(m.vendor) || m.vendor;
+  }
+  function seriesName(id) {
+    var name = String(id).toLowerCase().replace(/^.*\//, '').replace(/[_\s]+/g, '-')
+      .replace(/(?:-(?:20\d\d-\d\d-\d\d|20\d{6}|\d{6}|\d{4}|max-line|pro-line|thinking|nothink|non-thinking))+$/, '');
+    if (/^deepseek-/.test(name)) {
+      name = name.slice(9);
+      if (/^(flash|chat|reasoner|pro)$/.test(name)) name += '（未注明版本）';
+    }
+    name = name.replace(/^claude-/, '').replace(/^minimax-/, '')
+      .replace(/^(?:claude-)?(\d+(?:\.\d+)?)-(opus|sonnet|haiku|fable)$/, '$2-$1')
+      .replace(/^((?:opus|sonnet|haiku|fable|glm|seed|grok|gpt|gemini)-\d+|v\d+)-(\d{1,2})(?=-|$)/, '$1.$2')
+      .replace(/^(gpt-\d+(?:\.\d+)?)-(luna|sol|astra|terra)$/, '$1')
+      .replace(/^(gemini-.*)-preview$/, '$1')
+      .replace(/^k(?=\d)/, 'kimi-k').replace(/^qwen(?=\d)/, 'qwen-');
+    var words = {gpt:'GPT', glm:'GLM', oss:'OSS', mimo:'MiMo', flashx:'FlashX'};
+    return name.split('-').map(function (part) {
+      if (Object.hasOwn(words, part)) return words[part];
+      if (/^\d+[bk]$/.test(part)) return part.toUpperCase();
+      return part.charAt(0).toUpperCase() + part.slice(1);
+    }).join(' ').replace(/^(GPT|GLM) /, '$1-') || id;
+  }
+  function seriesQuery(text) {
+    return String(text).toLowerCase().replace(/[\s._/\-]+/g, '');
+  }
+  function inSeriesScope(m, s) {
+    return (!s.mainstream || m.mainstream) && (s.vendor === 'all' || seriesVendor(m) === s.vendor) &&
+      (s.station === 'all' || m.station_id === s.station);
+  }
+  function seriesGroups(models, s) {
+    var groups = new Map();
+    models.forEach(function (m) {
+      if (!inSeriesScope(m,s)) return;
+      var vendor = seriesVendor(m);
+      var label = seriesName(m.model_id);
+      var key = JSON.stringify([vendor, label]);
+      if (!groups.has(key)) groups.set(key, {key:key, label:label, vendor:vendor, rows:[]});
+      groups.get(key).rows.push(m);
+    });
+    var q = seriesQuery(s.search);
+    return Array.from(groups.values()).filter(function (g) {
+      return !q || [g.label, g.vendor].some(function (v) { return seriesQuery(v).includes(q); }) ||
+        g.rows.some(function (m) {
+          return [m.model_id, m.vendor_label, m.name].some(function (v) { return v && seriesQuery(v).includes(q); });
+        });
+    }).sort(function (a,b) {
+      return a.vendor.localeCompare(b.vendor) ||
+        a.label.split(/\d/)[0].localeCompare(b.label.split(/\d/)[0]) ||
+        b.label.localeCompare(a.label, 'en', {numeric:true});
+    });
+  }
+  var seriesOptions = [], seriesCursor = -1;
   function filteredApiRows() {
     var s = state.api;
-    var q = s.search.trim().toLowerCase();
-    var rows = DATA.api_models.filter(function (m) {
-      if (s.mainstream && !m.mainstream) return false;
-      if (s.vendor !== 'all' && m.vendor !== s.vendor) return false;
-      if (s.station !== 'all' && m.station_id !== s.station) return false;
-      if (q) {
-        var hay = [m.model_id, m.name, m.vendor, m.vendor_label, m.station_name].join(' ').toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
-      return true;
+    var groups = seriesGroups(DATA.api_models, s);
+    var chosen = groups.find(function (g) { return g.key === s.series; });
+    if (s.series && !chosen) {
+      s.series = '';
+      $('#api-search').value = '';
+    }
+    var rows = groups.flatMap(function (g) { return g.rows; });
+    seriesOptions = [{key:'', label:'全部模型', count:DATA.api_models.filter(function (m) {
+      return inSeriesScope(m,s);
+    }).length}].concat(groups.map(function (g) {
+      return {key:g.key, label:(s.vendor === 'all' ? g.vendor + ' · ' : '') + g.label, count:g.rows.length};
+    }));
+    return (chosen ? chosen.rows : rows).sort(sortApiRows);
+  }
+  function chooseSeries(key) {
+    var option = seriesOptions.find(function (o) { return o.key === key; });
+    state.api.series = key;
+    state.api.search = '';
+    $('#api-search').value = key && option ? option.label : '';
+    closeSeries();
+    renderApi();
+  }
+  function closeSeries() {
+    $('#api-series').hidden = true;
+    $('#api-search').setAttribute('aria-expanded', 'false');
+    $('#api-search').removeAttribute('aria-activedescendant');
+  }
+  function openSeries() {
+    var box = $('#api-series');
+    seriesCursor = -1;
+    box.innerHTML = seriesOptions.map(function (o, i) {
+      return '<div role="option" id="series-' + i + '" data-index="' + i + '" aria-selected="' +
+        (o.key === (state.api.series || '')) + '"><span>' + esc(o.label) + '</span><span>' + o.count + '</span></div>';
+    }).join('') + (seriesOptions.length === 1 ? '<div>没有匹配的模型</div>' : '');
+    box.hidden = false;
+    box.scrollTop = 0;
+    $('#api-search').setAttribute('aria-expanded', 'true');
+    $('#api-search').removeAttribute('aria-activedescendant');
+  }
+  function bindSeriesPicker() {
+    var input = $('#api-search'), box = $('#api-series');
+    input.addEventListener('focus', openSeries);
+    input.addEventListener('click', function () {
+      if (state.api.series) input.select();
+      openSeries();
     });
-    rows.sort(sortApiRows);
-    return rows;
+    input.addEventListener('blur', closeSeries);
+    input.addEventListener('input', function () {
+      state.api.series = '';
+      state.api.search = input.value;
+      renderApi();
+      openSeries();
+    });
+    box.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    box.addEventListener('click', function (e) {
+      var item = e.target.closest('[data-index]');
+      if (item) chooseSeries(seriesOptions[Number(item.dataset.index)].key);
+    });
+    input.addEventListener('keydown', function (e) {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') { e.preventDefault(); closeSeries(); return; }
+      if (e.key === 'Enter' && !box.hidden) {
+        e.preventDefault();
+        if (seriesCursor >= 0) chooseSeries(seriesOptions[seriesCursor].key);
+        else if (state.api.search && seriesOptions.length === 2) chooseSeries(seriesOptions[1].key);
+        else closeSeries();
+        return;
+      }
+      if (!['ArrowDown','ArrowUp'].includes(e.key)) return;
+      e.preventDefault();
+      if (box.hidden) openSeries();
+      if (seriesCursor >= 0) box.children[seriesCursor].classList.remove('active');
+      var n = seriesOptions.length;
+      if (seriesCursor < 0) seriesCursor = e.key === 'ArrowUp' ? n - 1 : (state.api.search && n > 1 ? 1 : 0);
+      else seriesCursor = (seriesCursor + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+      var active = box.children[seriesCursor];
+      active.classList.add('active');
+      active.scrollIntoView({block:'nearest'});
+      input.setAttribute('aria-activedescendant', active.id);
+    });
   }
   function renderApi() {
     var s = state.api;
@@ -1466,7 +1608,7 @@ Stariver：有效人民币价 = 官方美元目录价 × 分组倍率 × 站内�
         var w = Math.max(0.8, v / maxV * 100);
         var color = vendorColor(m.vendor);
         return '<button type="button" class="bar-row" data-detail="' + m.offer_id + '" data-kind="api" title="点击查看 ' + esc(m.model_id) + ' 详情">' +
-          '<span class="bar-label"><i class="vendor-dot" style="background:' + color + '"></i><span class="name">' + esc(m.model_id) + '</span></span>' +
+          '<span class="bar-label"><i class="vendor-dot" style="background:' + color + '"></i><span class="name">' + esc(m.model_id) + '<small class="cell-sub">' + esc(m.station_name) + '</small></span></span>' +
           '<span class="bar-track"><span class="bar-fill" style="width:' + w.toFixed(1) + '%;background:' + color + '"></span></span>' +
           '<span class="bar-value">' + apiMoney(m.pricing[metricKey], m.currency) + '</span></button>';
       }).join('') + '</div><div class="bar-scale-note">仅展示当前筛选下' + metricLabel + '最低的 12 个模型；条形长度按线性价格比例。' + (priced.length > 12 ? '另有 ' + (priced.length - 12) + ' 个模型见下表。' : '') + ' 点击任意一行查看分组、阶梯价与来源。</div>';
@@ -1817,8 +1959,8 @@ Stariver：有效人民币价 = 官方美元目录价 × 分组倍率 × 站内�
             var tp = (t.pricing || {});
             var lo = isNum(t.min_tokens) ? Number(t.min_tokens).toLocaleString('en-US') : '0';
             var hi = isNum(t.max_tokens) ? Number(t.max_tokens).toLocaleString('en-US') : '∞';
-            return '<tr><td>第 ' + (i + 1) + ' 档</td><td>' + lo + ' – ' + hi + '</td><td class="num">' + money(tp.input_per_1m, cur) + '</td><td class="num">' + money(tp.output_per_1m, cur) + '</td><td class="num">' + money(tp.cache_read_per_1m, cur) + '</td></tr>';
-          }).join('') + '</tbody></table></div><p class="small muted">阶梯价下，注册表说明：按整次请求的 token 数落入对应档位计费；价格已乘当前分组倍率。</p>';
+            return '<tr><td>' + esc(t.label || ('第 ' + (i + 1) + ' 档')) + '</td><td>' + lo + ' – ' + hi + '</td><td class="num">' + money(tp.input_per_1m, cur) + '</td><td class="num">' + money(tp.output_per_1m, cur) + '</td><td class="num">' + money(tp.cache_read_per_1m, cur) + '</td></tr>';
+          }).join('') + '</tbody></table></div><p class="small muted">价格已乘当前分组倍率。peak / offpeak 分别表示高峰与非高峰，适用时段以站点为准。</p>';
       } else if (item.model_type === 'text') {
         body += '<h3>阶梯价</h3><p class="small muted">该来源未标注多档阶梯价，展示单一档位。</p>';
       }
@@ -1894,10 +2036,11 @@ Stariver：有效人民币价 = 官方美元目录价 × 分组倍率 × 站内�
   }
   function populateSelects() {
     var apiVendors = [];
-    var vm = {};
+    var vm = Object.create(null);
     DATA.api_models.forEach(function (m) {
-      if (!vm[m.vendor]) { vm[m.vendor] = { count: 0, label: m.vendor_label || m.vendor }; apiVendors.push(m.vendor); }
-      vm[m.vendor].count++;
+      var v = seriesVendor(m);
+      if (!vm[v]) { vm[v] = { count: 0, label: m.vendor_label || v }; apiVendors.push(v); }
+      vm[v].count++;
     });
     apiVendors.sort(function (a, b) { return String(vm[a].label).localeCompare(String(vm[b].label), 'zh-CN'); });
     setOptions('#api-vendor', [{ value: 'all', label: '全部厂商（' + DATA.api_models.length + '）' }].concat(apiVendors.map(function (v) { return { value: v, label: vm[v].label + '（' + vm[v].count + '）' }; })), 'all');
@@ -2035,9 +2178,9 @@ Stariver：有效人民币价 = 官方美元目录价 × 分组倍率 × 站内�
 
     function on(id, evt, fn) { var el = $(id); if (el) el.addEventListener(evt, fn); }
     on('#compare-search', 'input', function (e) { state.compare.search = e.target.value; state.compare.expanded = false; renderCompare(); });
-    on('#api-vendor', 'change', function (e) { state.api.vendor = e.target.value; renderApi(); });
+    on('#api-vendor', 'change', function (e) { state.api.vendor = e.target.value; chooseSeries(''); });
     on('#api-station', 'change', function (e) { state.api.station = e.target.value; renderApi(); });
-    on('#api-search', 'input', function (e) { state.api.search = e.target.value; renderApi(); });
+    bindSeriesPicker();
     on('#api-mainstream', 'change', function (e) { state.api.mainstream = e.target.checked; renderApi(); });
     on('#api-sort', 'change', function (e) { state.api.sort = e.target.value; renderApi(); });
     on('#hist-type', 'change', function (e) { state.hist.type = e.target.value; renderHistory(); });

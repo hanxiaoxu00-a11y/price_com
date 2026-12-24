@@ -1,9 +1,9 @@
 """公开页面探测与人工快照兜底。
 
-适用于 Stariver、riseming、16688 等目前无法直接、稳定获取公开价目的站点：
+适用于没有专用适配器的新站点：
 1. 若存在 manual/{site_id}.json，则读取用户手工整理的快照并入库；
 2. 否则请求首页，尝试从 JSON-LD 的 Product/Offer 解析明示价格；
-3. 取不到就明确报错（需登录/人机验证/页面无公开价目），不猜测价格、不绕过验证。
+3. 尝试同站 New API 公开价目，不猜测价格，不绕过验证。
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from ..errors import SchemaError, SourceUnavailable
 from ..net import request_text
 from ..util import clean_text, to_float
 from .base import CollectContext, CollectResult
+from .newapi import discover
 
 
 def _iter_jsonld_products(html: str):
@@ -179,7 +180,7 @@ def _load_manual(site: SiteConfig, ctx: CollectContext) -> list[dict[str, Any]] 
 
 def collect(site: SiteConfig, ctx: CollectContext) -> CollectResult:
     opts = site.options
-    manual = _load_manual(site, ctx)
+    manual = None if site.pages and opts.get("url") else _load_manual(site, ctx)
     if manual is not None:
         return CollectResult(
             offers=manual,
@@ -218,8 +219,11 @@ def collect(site: SiteConfig, ctx: CollectContext) -> CollectResult:
             meta={"source": "jsonld", "note": note, "source_url": response.url},
         )
 
+    result = discover(url, ctx)
+    if result:
+        return result
     detail = f"（{note}）" if note else ""
     raise SourceUnavailable(
         f"公开页面可访问，但未发现可直接解析的价格（可能是 JS 渲染、需登录或业务非零售）{detail}。"
-        f"可在 manual/{site.id}.json 提供人工整理的快照后重试。"
+        f"可在 manual/prices.csv 或 manual/{site.id}.json 提供人工整理的快照后重试。"
     )

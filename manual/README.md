@@ -1,6 +1,36 @@
-# 人工快照说明
+# 网站与价格维护
 
-用于暂时无法通过公开接口/页面采集价目的站点。**Stariver、riseming.me、16688 FENGZI 店、xiaocaoai.vip 已改为公开接口适配器，不再需要人工快照**；本说明保留给今后被登录墙或人机验证拦截的新站点，或需要人工补充的少量品类。文件名必须是 `manual/<site_id>.json`，例如 `manual/新站id.json`；站点配置使用 `adapter: probe`。`probe` 会优先读取人工文件；文件不存在时才尝试公开页面/JSON-LD。
+## 只粘贴网址
+
+打开 [../config/urls.txt](../config/urls.txt)，按下面的格式保存为 UTF-8。示例域名仅展示格式。
+
+```text
+https://example.com/pricing
+https://example.com/shop
+# https://example.org/
+```
+
+- 加 `#` 暂停并隐藏该页独有报价，历史保留。取消注释后恢复。只填公开网址，请勿带个人信息、登录凭据或私密查询参数。
+- 重复网址合并，忽略片段（井号后内容）。同主机和端口的不同页面归为一站，16688 按店铺区分。商品以站内 ID 去重，专用首页优先，其余按清单顺序。同一商品有不同规格时请用不同 ID。
+- 已配置首页使用专用采集器，16688 的 `/shop/店铺号` 可自动匹配。其他新页面尝试读取公开 JSON-LD 商品价格，默认以域名命名。未识别时查看看板和自动生成的 `pending/sites.md`，可将该清单交给开发者补充适配器。暂时的网络错误也会列入，恢复后更新。
+- 移除整行后，前台全量采集会列出清理范围。回车保留历史，重新加入网址即可恢复。输入大写 `DELETE` 确认整批清理，无法撤销。仅移除部分页面时清理该页独有商品及其观测、事件，保留站级运行记录和共享归档。移除最后一页时清理整站数据库记录和关联原始归档。手工源文件和日志不自动删除。需要保留历史请先暂停，或在关闭采集后备份 data 目录。
+
+## Excel 补价
+
+用 Excel 打开 [prices.csv](prices.csv)，保留表头，另存为 CSV UTF-8（逗号分隔）。示例仅展示格式。
+
+```csv
+网址,商品名称,价格,币种,商品ID,分类,备注
+https://example.com/pricing,ChatGPT Plus 成品号 月卡,99,CNY,plus-1,会员,本人核对的公开标价
+```
+
+网址必须与清单中的启用页面一致。名称和非负价格必填，币种可填 CNY（默认）或 USD。建议固定商品 ID，留空时按名称识别。自动和人工报价使用相同 ID 时优先自动报价。仅添加已核实的商品，按标题和分类进入原有比价规则。自动采集失败时仍可用人工报价，站点标记存疑，缺失商品不自动判下架。删除 CSV 行后该人工报价退出当前比价。模型输入和输出分项报价可使用下方 JSON 格式。
+
+双击 [run_collect.bat](../run_collect.bat) 运行并打开看板，或双击 [run_watch.bat](../run_watch.bat) 持续监听这两个文件。更多选项见 [主说明](../README.md)。
+
+## 高级用法 · JSON 人工快照
+
+用于暂时无法通过公开接口/页面采集价目的站点。**Stariver、riseming.me、16688 FENGZI 店、xiaocaoai.vip 已改为公开接口适配器，不再需要人工快照**；本说明保留给今后被登录墙或人机验证拦截的新站点，或需要人工补充的少量品类。文件名必须是 `manual/<site_id>.json`，例如 `manual/新站id.json`；站点配置使用 `adapter: probe`，新站 ID 可从待适配清单查看。`probe` 会优先读取人工文件；文件不存在时才尝试公开页面/JSON-LD。
 
 只填写你在站点页面上亲自看到、能说明来源和时间的信息；不要把猜测、示例价或未核实的价格写进来。建议在 `note` 中写来源页面与日期，并在站点改价后同步更新本文件。
 
@@ -79,7 +109,7 @@
 
 ```powershell
 cd D:\code\mycode\github\price_com
-python -m pricecom collect --site stariver
+python -m pricecom collect
 python -m pricecom build --open
 ```
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import sys
 import time
 import traceback
@@ -14,6 +15,7 @@ from .db import Store
 from .errors import PriceComError
 from .render import EVENT_LABELS, build_dashboard
 from .service import collect_all
+from .sync import Busy, exclusive, inputs
 from .util import iso_utc, local_text, parse_duration, utc_now
 
 
@@ -26,11 +28,41 @@ def _safe_console() -> None:
             pass
 
 
+def confirm_delete(prompt):
+    return bool(sys.stdin and sys.stdin.isatty() and input(prompt).strip() == "DELETE")
+
+
+def cmd_listen(args):
+    with exclusive(args.root, "listen"):
+        previous = None
+        pages = {}
+        print("监听 urls.txt 和 prices.csv，按 Ctrl+C 退出。")
+        while True:
+            try:
+                snapshot = inputs(args.root)
+                if snapshot != previous:
+                    time.sleep(1)
+                    if snapshot != inputs(args.root):
+                        continue
+                    cfg = load_config(args.root)
+                    changed = pages if previous and previous[1] == snapshot[1] else None
+                    collect_all(args.root, changed=changed, out=print)
+                    pages = {s.id: s.pages for s in cfg.sites}
+                    previous = snapshot
+            except Busy:
+                pass
+            except (OSError, PriceComError, ValueError, csv.Error) as exc:
+                print(f"监听同步失败：{exc}", file=sys.stderr)
+                time.sleep(4)
+            time.sleep(1)
+
+
 def cmd_collect(args) -> int:
     summary = collect_all(
         args.root,
         site_ids=args.site or None,
         build=not args.no_build,
+        confirm=confirm_delete,
         out=print,
     )
     ok = sum(1 for o in summary.outcomes if o["status"] in ("ok", "suspect"))
@@ -41,11 +73,14 @@ def cmd_collect(args) -> int:
             print(f"  - 失败：{o['station_name']}（{o['station_id']}）：{o.get('error')}")
     if summary.dashboard:
         print(f"看板：{summary.dashboard}")
-    return 0 if ok > 0 else 1
+    if args.open and summary.dashboard:
+        webbrowser.open(Path(summary.dashboard).resolve().as_uri())
+    return 0 if ok or not failed else 1
 
 
 def cmd_build(args) -> int:
-    output = build_dashboard(args.root)
+    with exclusive(args.root):
+        output = build_dashboard(args.root)
     print(f"看板已生成：{output}")
     if args.open:
         webbrowser.open(output.resolve().as_uri())
@@ -159,7 +194,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("collect", parents=[common], help="采集所有启用站点或指定站点，检测变更并重建看板")
     p.add_argument("--site", action="append", help="只采集指定站点 id（可重复或逗号分隔）；默认全部启用站点")
     p.add_argument("--no-build", action="store_true", help="只采集入库，不重建看板")
+    p.add_argument("--open", action="store_true", help="采集完成后打开看板")
     p.set_defaults(func=cmd_collect)
+
+    p = sub.add_parser("listen", parents=[common], help="启动时采集，随后监听网址清单和人工价格")
+    p.set_defaults(func=cmd_listen)
 
     p = sub.add_parser("build", parents=[common], help="只从历史库重建看板")
     p.add_argument("--open", action="store_true", help="生成后在默认浏览器打开")

@@ -11,6 +11,8 @@ from typing import Any, Callable
 from .collectors import CollectContext, CollectResult, get_collector
 from .config import AppConfig, SiteConfig, load_config
 from .db import Store
+from .sync import exclusive, inputs, pending, sync_urls
+from .urls import canonical, read_prices
 from .errors import SchemaError
 from .normalize import TOKEN_FIELDS, TOKEN_FIELD_LABELS, Normalizer, price_text
 from .util import iso_utc, utc_now
@@ -221,6 +223,7 @@ def _apply_snapshot(
     run_id: int,
     captured_at: str,
     warnings: list[str],
+    incomplete: bool = False,
 ) -> tuple[dict[str, Any], bool]:
     settings = cfg.settings
     prev_active = store.get_active_offers(site.id)
@@ -228,7 +231,7 @@ def _apply_snapshot(
     had_baseline = previous_success is not None
     drop_ratio = float(settings.get("suspect_drop_ratio", 0.5))
     min_previous = int(settings.get("suspect_min_previous", 5))
-    suspect = bool(
+    suspect = incomplete or bool(
         had_baseline
         and len(prev_active) >= min_previous
         and len(offers) < len(prev_active) * drop_ratio
@@ -331,7 +334,12 @@ def _apply_snapshot(
 
     if had_baseline:
         missing = [ext for ext in prev_active if ext not in seen]
-        if suspect:
+        if site.pages:
+            missing = [ext for ext in missing if set(prev_active[ext]["current"].get(
+                "source_pages", [canonical(site.homepage)])).intersection(site.pages)]
+        if incomplete:
+            stats["suspect_skipped_delist"] = len(missing)
+        elif suspect:
             stats["suspect_skipped_delist"] = len(missing)
             stats["warnings"].append(
                 f"商品数 {len(offers)} 相比上次在售 {len(prev_active)} 下降超过阈值，运行标记为存疑，跳过 {len(missing)} 条下架判定"
@@ -396,7 +404,61 @@ def _format_error(exc: Exception) -> str:
     return f"{type(exc).__name__}: {message}"
 
 
-def collect_all(
+def collect_pages(site, ctx, prices):
+    from dataclasses import replace
+
+    if not site.pages:
+        return get_collector(site.adapter)(site, ctx)
+    base = canonical(site.homepage)
+    offers = {}
+    failures = []
+    archives = {}
+    meta = {}
+    pages = sorted(site.pages, key=lambda url: url != base)
+
+    def merge(offer, page):
+        ext = offer["external_id"]
+        if ext in offers:
+            if page not in offers[ext]["source_pages"]:
+                offers[ext]["source_pages"].append(page)
+        else:
+            offers[ext] = dict(offer, source_pages=[page])
+
+    for page in pages:
+        target = site
+        if page != base:
+            target = replace(site, homepage=page, adapter="probe", options={"url": page})
+        try:
+            result = get_collector(target.adapter)(target, ctx)
+            if not result.offers:
+                raise SchemaError("未发现商品")
+            for offer in result.offers:
+                merge(offer, page)
+            archives[page] = result.raw
+            if not meta:
+                meta.update(result.meta)
+        except Exception as exc:
+            failures.append(f"{page} {_format_error(exc)}")
+    for page in pages:
+        for fields in prices.get(page, {}).values():
+            offer = ctx.normalizer.build_listing_offer(**fields)
+            offer["csv_price"] = True
+            offer.setdefault("tags", []).append("人工报价")
+            merge(offer, page)
+    if not offers:
+        raise SchemaError("；".join(failures))
+    if failures:
+        meta["page_errors"] = failures
+    raw = archives[base] if len(archives) == 1 and base in archives else archives
+    return CollectResult(offers=list(offers.values()), raw=raw, meta=meta)
+
+
+def collect_all(root=None, **kwargs):
+    with exclusive(root):
+        return _collect_all(root, **kwargs)
+
+
+def _collect_all(
     root: str | Path | None = None,
     *,
     site_ids: list[str] | None = None,
@@ -404,8 +466,12 @@ def collect_all(
     out: Callable[[str], None] | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
     now_fn: Callable[[], Any] = utc_now,
+    confirm=None,
+    changed=None,
 ) -> CollectSummary:
+    snapshot = inputs(root)
     cfg = load_config(root)
+    prices = read_prices(cfg.root)
     log = out or (lambda _msg: None)
     if site_ids:
         chosen: list[SiteConfig] = []
@@ -418,13 +484,18 @@ def collect_all(
         sites = chosen
     else:
         sites = cfg.enabled_sites()
-    if not sites:
-        raise SchemaError("没有启用的站点")
+    if changed is not None:
+        sites = [s for s in sites if changed.get(s.id) != s.pages]
 
     started_at = iso_utc(now_fn())
     summary = CollectSummary(started_at=started_at, finished_at=started_at)
     store = Store(cfg.db_path)
-    store.sync_stations(cfg.sites)
+    try:
+        purged = sync_urls(cfg, store, snapshot, confirm if not site_ids else None, log)
+        store.sync_stations(cfg.sites)
+    except BaseException:
+        store.close()
+        raise
     normalizer = Normalizer(cfg.catalog)
     ctx = CollectContext(settings=cfg.settings, normalizer=normalizer, root=cfg.root, sleep_fn=sleep_fn)
     delay = float(cfg.settings.get("site_delay_seconds", 0.8))
@@ -446,8 +517,7 @@ def collect_all(
             raw_path: Path | None = None
             log(f"[{index + 1}/{len(sites)}] {site.name}（{site.id}）开始采集…")
             try:
-                collector = get_collector(site.adapter)
-                result = collector(site, ctx)
+                result = collect_pages(site, ctx, prices)
                 valid, pre_warnings = _precheck_offers(result.offers)
                 if not valid:
                     raise SchemaError("采集结果没有通过校验的商品记录")
@@ -455,13 +525,16 @@ def collect_all(
                 warnings = list(pre_warnings)
                 if isinstance(meta_warnings, list):
                     warnings.extend(str(w) for w in meta_warnings)
+                errors = result.meta.get("page_errors", [])
+                if errors:
+                    warnings.append("；".join(errors))
                 captured_at = iso_utc(now_fn())
                 raw_filename: str | None = None
                 try:
                     raw_filename = _archive_raw(cfg, run_id, site, captured_at, result)
                     raw_path = cfg.raw_dir / raw_filename
                     stats, suspect = _apply_snapshot(
-                        store, cfg, site, valid, run_id, captured_at, warnings
+                        store, cfg, site, valid, run_id, captured_at, warnings, incomplete=bool(errors)
                     )
                 except Exception:
                     store.conn.rollback()
@@ -520,12 +593,13 @@ def collect_all(
                 outcome.update(status="failed", error=error)
                 log(f"    -> FAILED：{error}")
             summary.outcomes.append(outcome)
+        pending(cfg, store)
         _cleanup_raw(store, cfg.raw_dir, int(cfg.settings.get("raw_keep_runs", 120)))
     finally:
         store.close()
 
     summary.finished_at = iso_utc(now_fn())
-    if build:
+    if build or purged:
         from .render import build_dashboard
 
         output = build_dashboard(cfg.root)

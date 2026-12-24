@@ -136,6 +136,8 @@ class Store:
             self.conn.execute(
                 f"UPDATE stations SET enabled=0 WHERE id NOT IN ({marks})", ids
             )
+        else:
+            self.conn.execute("UPDATE stations SET enabled=0")
         self.conn.commit()
 
     def set_station_status(
