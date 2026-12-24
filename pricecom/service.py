@@ -415,6 +415,7 @@ def collect_pages(site, ctx, prices):
     archives = {}
     meta = {}
     pages = sorted(site.pages, key=lambda url: url != base)
+    rules = {page: ctx.rules[page] for page in pages if page in ctx.rules}
 
     def merge(offer, page):
         ext = offer["external_id"]
@@ -437,6 +438,10 @@ def collect_pages(site, ctx, prices):
             archives[page] = result.raw
             if not meta:
                 meta.update(result.meta)
+            if result.meta.get("rule"):
+                rules[page] = result.meta["rule"]
+            if result.meta.get("review"):
+                failures.append(f"{page} {result.meta['review']}")
         except Exception as exc:
             failures.append(f"{page} {_format_error(exc)}")
     for page in pages:
@@ -447,6 +452,8 @@ def collect_pages(site, ctx, prices):
             merge(offer, page)
     if not offers:
         raise SchemaError("；".join(failures))
+    if rules:
+        meta["rules"] = rules
     if failures:
         meta["page_errors"] = failures
     raw = archives[base] if len(archives) == 1 and base in archives else archives
@@ -517,6 +524,9 @@ def _collect_all(
             raw_path: Path | None = None
             log(f"[{index + 1}/{len(sites)}] {site.name}（{site.id}）开始采集…")
             try:
+                previous = store.last_successful_run(site.id)
+                previous_meta = json.loads(previous["meta_json"] or "{}") if previous else {}
+                ctx.rules = previous_meta.get("rules", {})
                 result = collect_pages(site, ctx, prices)
                 valid, pre_warnings = _precheck_offers(result.offers)
                 if not valid:

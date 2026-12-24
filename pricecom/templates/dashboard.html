@@ -1391,7 +1391,12 @@ Stariver：有效人民币价 = 官方美元目录价 × 分组倍率 × 站内�
       if (c.api_model > 0) actions.push('<button type="button" class="btn-soft" data-goto="api" data-station="' + esc(st.id) + '">查看模型价 →</button>');
       if (c.account > 0) actions.push('<button type="button" class="link-btn" data-goto="accounts" data-station="' + esc(st.id) + '">查看账号/会员</button>');
       if (c.api_credit > 0) actions.push('<button type="button" class="link-btn" data-goto="credits" data-station="' + esc(st.id) + '">查看充值卡</button>');
-      var pages = (st.pages || []).map(function (url) { return '启用 · ' + esc(url); })
+      var labels = { embedded: '内嵌 JSON', jsonld: 'JSON-LD', cards: '商品卡片', newapi: 'New API' };
+      var pages = (st.pages || []).map(function (url) {
+        var rule = (st.rules || {})[url];
+        var label = rule ? ' · 上次识别为' + esc(labels[rule] || rule.replace('template/', '商城模板 ')) : '';
+        return '启用 · ' + esc(url) + label;
+      })
         .concat((st.paused || []).map(function (url) { return '暂停 · ' + esc(url); }));
       if (pages.length) noteLine += '<details class="station-note" style="overflow-wrap:anywhere"><summary>查看网址</summary>' + pages.join('<br>') + '</details>';
       actions.push('<span class="small muted">' + esc(st.adapter) + ' 适配器</span>');

@@ -225,7 +225,7 @@ settings:
 - **同一个卡密系统的另一个分站**：在 `sites:` 下加一项 `adapter: haocunai`、`options.api_url: https://域名/user/api/index/commodity` 即可，无需写代码。
 - **已内置的新适配器**（配置里的 `adapter` 名称）：`stariver`（模型广场 API）；`xiaocao`（xiaocaoai.vip 公开商品接口）；`yi16688`（16688 平台店铺，`shop_no: FENGZI`）；`wzyp`（链动小铺公开店铺接口，当前用于 riseming.me 对应的 `shop_token: WKGX1NT7`）。新增同一系统的分店时复制配置并改域名/token/店铺别名即可。
 - **新平台**：在 `pricecom/collectors/` 新建适配器（函数签名 `collect(site, ctx) -> CollectResult`），在 `pricecom/collectors/__init__.py` 的 `COLLECTORS` 里登记名字。适配器返回的每条记录至少包含 `external_id`、`name`、`kind`，按类型带 `pricing` 或 `price`/`currency`；可直接复用 `ctx.normalizer.build_listing_offer(...)` 归一账号/充值卡。
-- **New API 站点**可直接填首页或 `/pricing`。通用采集器在页面无 JSON-LD 报价时尝试同站 `/api/pricing` 和 `/api/status`。按站点显示币种和最低公开分组倍率展示，阶梯价取第一档，不含加速附加费。按次报价归入其他 API，不参加文本主榜。
+- **New API 站点**可直接填首页或 `/pricing`。通用采集器优先复用上次成功的识别方法。首次识别依次尝试商城模板、JSON-LD、内嵌 JSON、重复商品卡片，再尝试同站 `/api/pricing` 和 `/api/status`。按站点显示币种和最低公开分组倍率展示，阶梯价取第一档，不含加速附加费。按次报价归入其他 API，不参加文本主榜。
 - **有些站点只在登录后才显示价格**。本工具不保存 Cookie/Token，也不模拟登录。可在 `manual/{site_id}.json` 人工维护已核实的快照后重新 `collect`。格式见 [`manual/README.md`](manual/README.md)。
 
 ### 规则：`config/catalog.yaml`

@@ -16,6 +16,7 @@ class CollectContext:
     normalizer: Normalizer
     root: Path
     sleep_fn: Callable[[float], None] = time.sleep
+    rules: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

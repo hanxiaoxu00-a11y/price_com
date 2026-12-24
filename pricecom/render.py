@@ -209,9 +209,11 @@ def build_view(cfg: AppConfig, now=None) -> dict[str, Any]:
                 "runs": site_runs[:8],
                 "stale": stale,
                 "pages": site.pages,
+                "rules": meta.get("rules", {}) if isinstance(meta, dict) else {},
                 "paused": site.paused,
                 "site_note": " · ".join(filter(None, [
                     f"启用 {len(site.pages)} 页，暂停 {len(site.paused)} 页" if site.pages or site.paused else "",
+                    f"自动识别商城模板：{meta['template']}" if isinstance(meta, dict) and meta.get("template") else "",
                     site.options.get("site_note") or site.options.get("note") or "",
                 ])),
                 "source_url": (meta or {}).get("source_url") if isinstance(meta, dict) else None,
